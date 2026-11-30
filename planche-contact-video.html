@@ -64,6 +64,16 @@
   .page .cell { position: absolute; }
   .page .cell img { display: block; width: 100%; height: 100%; object-fit: contain; filter: var(--fx, none); }
   .page .cell img:not([src]) { background: #e4e4e0; }
+  .page .cell .del {
+    position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    border: 0; border-radius: 50%; background: rgba(20, 20, 20, .72); color: #fff;
+    opacity: 0; transition: opacity .12s, background .12s; cursor: pointer;
+  }
+  .page .cell:hover .del, .page .cell .del:focus-visible { opacity: 1; }
+  .page .cell .del:hover { background: #c62828; }
+  .page .cell:hover { outline: 2px solid rgba(198, 40, 40, .55); outline-offset: 1px; }
+  .page .cell:not(:hover) { outline: none; }
   #sources { list-style: none; margin: 10px 0 0; padding: 0; }
   #sources li {
     display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 4px;
@@ -240,6 +250,7 @@ const state = {
   active: null,      // source active
   url: null,         // objectURL de la vidéo active
   nextId: 1,
+  nextFrameId: 1,    // identifiant unique de chaque image
   token: 0,          // invalide une extraction en cours
   busy: false,
 };
@@ -263,7 +274,7 @@ function escapeHtml(s) {
 /** Toutes les images, dans l'ordre d'ajout des vidéos. */
 function allFrames() {
   const out = [];
-  state.sources.forEach((src, si) => src.frames.forEach((f, k) => out.push({ f, src, si, key: `${src.id}-${k}` })));
+  state.sources.forEach((src, si) => src.frames.forEach((f) => out.push({ f, src, si, key: String(f.id) })));
   return out;
 }
 
@@ -502,7 +513,8 @@ async function extract() {
   const s = settings();
   const times = computeTimes(s, src.dur);
   for (const f of src.frames) if (f.thumbUrl) URL.revokeObjectURL(f.thumbUrl);
-  src.frames = times.map((t) => ({ t, blob: null, thumbUrl: null }));
+  src.frames = times.map((t) => ({ id: state.nextFrameId++, t, blob: null, thumbUrl: null }));
+  const list = [...src.frames];   // une image peut être supprimée pendant l'extraction
   setBusy(true, "extract");
   afterSourcesChanged();
 
@@ -517,25 +529,27 @@ async function extract() {
 
   const prog = $("#extract-progress");
   prog.max = times.length; prog.value = 0;
-  for (let i = 0; i < times.length; i++) {
-    await seekTo(times[i]);
+  for (let i = 0; i < list.length; i++) {
+    const f = list[i];
+    prog.value = i + 1;
+    if (!src.frames.includes(f)) continue;   // supprimée entre-temps
+    await seekTo(f.t);
     if (my !== state.token) return;
     fctx.drawImage(video, 0, 0, src.vw, src.vh);
     const blob = await toBlob(full, 0.95);   // image pleine résolution conservée pour l'export
     tctx.drawImage(full, 0, 0, thumb.width, thumb.height);
     const tblob = await toBlob(thumb, 0.85);
     if (my !== state.token) return;
-    const f = src.frames[i];
+    if (!src.frames.includes(f)) continue;
     f.blob = blob; f.thumbUrl = URL.createObjectURL(tblob);
-    const img = document.querySelector(`img[data-key="${src.id}-${i}"]`);
+    const img = document.querySelector(`img[data-key="${f.id}"]`);
     if (img) img.src = f.thumbUrl;
-    prog.value = i + 1;
-    $("#extract-info").textContent = `Extraction V${state.sources.indexOf(src) + 1}… ${i + 1} / ${times.length}`;
+    $("#extract-info").textContent = `Extraction V${state.sources.indexOf(src) + 1}… ${i + 1} / ${list.length}`;
   }
   setBusy(false);
   renderSources();
   const total = allFrames().length;
-  $("#extract-info").innerHTML = `<b>${times.length}</b> images extraites de V${state.sources.indexOf(src) + 1}` +
+  $("#extract-info").innerHTML = `<b>${src.frames.length}</b> images extraites de V${state.sources.indexOf(src) + 1}` +
     (state.sources.length > 1 ? ` · <b>${total}</b> au total` : "") +
     (times.length >= MAX_FRAMES ? ` <span class="warn">(limite de ${MAX_FRAMES})</span>` : "");
 }
@@ -614,7 +628,11 @@ function renderPreview() {
     const img = document.createElement("img");
     img.dataset.key = key; img.alt = "";
     if (f.thumbUrl) img.src = f.thumbUrl;
-    cell.appendChild(img);
+    const del = document.createElement("button");
+    del.className = "del"; del.title = "Supprimer cette image"; del.setAttribute("aria-label", "Supprimer cette image");
+    del.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>';
+    del.onclick = () => deleteFrame(src, f);
+    cell.append(img, del);
     pages[c.page].appendChild(cell);
     if (s.timecode) {
       const cap = document.createElement("div");
@@ -625,6 +643,17 @@ function renderPreview() {
       pages[c.page].appendChild(cap);
     }
   });
+}
+
+/** Supprime une image ; la grille se recompose automatiquement. */
+function deleteFrame(src, f) {
+  if ($("#export-progress").classList.contains("hidden") === false) return;   // pas pendant un export
+  src.frames = src.frames.filter((x) => x !== f);
+  if (f.thumbUrl) URL.revokeObjectURL(f.thumbUrl);
+  renderSources();
+  renderPreview();
+  setBusy(state.busy, state.busy ? "extract" : undefined);
+  if (!state.busy) $("#extract-info").innerHTML = `<b>${allFrames().length}</b> images au total`;
 }
 
 function headerLines(p, L, n) {
@@ -775,6 +804,12 @@ $("#reset-fx").onclick = () => { $("#gamma").value = 100; $("#brightness").value
 for (const id of ["#format", "#orientation", "#custom-w", "#custom-h", "#cols", "#margin", "#gap", "#timecode", "#header"])
   $(id).addEventListener("input", renderPreview);
 for (const id of ["#dpi", "#quality"]) $(id).addEventListener("input", updateDpiInfo);
+
+// Avertit avant de fermer ou recharger la page si des images ont été extraites
+// (le navigateur affiche son propre message, le texte n'est pas personnalisable).
+window.addEventListener("beforeunload", (e) => {
+  if (allFrames().length > 0) { e.preventDefault(); e.returnValue = ""; }
+});
 
 let resizeTimer;
 window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderPreview, 150); });
