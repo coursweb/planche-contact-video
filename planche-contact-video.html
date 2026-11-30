@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planche contact vidéo</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #ececea; --panel: #fafaf9; --line: #dcdcd8; --text: #1c1c1a; --muted: #6b6b66;
+    --accent: #2f5bd3; --accent-ink: #fff; --radius: 6px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: var(--text); background: var(--bg);
+    display: grid; grid-template-columns: 320px 1fr; overflow: hidden;
+  }
+  aside {
+    background: var(--panel); border-right: 1px solid var(--line);
+    overflow-y: auto; padding: 16px 18px 40px;
+  }
+  h1 { font-size: 15px; margin: 0 0 14px; letter-spacing: -0.01em; }
+  section { border-top: 1px solid var(--line); padding: 12px 0 10px; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .row > label:first-child { flex: 0 0 112px; color: #3a3a37; }
+  .row input[type=number], .row select { flex: 1; min-width: 0; }
+  input[type=number], select {
+    font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: #fff;
+  }
+  input[type=range] { flex: 1; min-width: 0; }
+  .val { width: 42px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .check { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+  button {
+    font: inherit; padding: 7px 12px; border-radius: var(--radius); border: 1px solid var(--line);
+    background: #fff; cursor: pointer;
+  }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  .btns { display: flex; gap: 8px; margin-top: 4px; }
+  .btns button { flex: 1; }
+  .info { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .info b { color: var(--text); font-weight: 600; }
+  .warn { color: #a5470c; }
+  .hidden { display: none !important; }
+  #file-btn { width: 100%; }
+  progress { width: 100%; height: 6px; margin-top: 8px; }
+
+  main { overflow: auto; position: relative; padding: 32px; }
+  #drop {
+    position: absolute; inset: 32px; border: 2px dashed #b9b9b3; border-radius: 12px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    color: var(--muted); font-size: 15px; text-align: center; cursor: pointer;
+  }
+  #drop strong { color: var(--text); font-size: 18px; }
+  main.dragover #drop, main.dragover { outline: 3px solid var(--accent); outline-offset: -6px; }
+  #pages { display: flex; flex-direction: column; align-items: center; gap: 28px; }
+  .page {
+    position: relative; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 8px 24px rgba(0,0,0,.08);
+    flex: none; overflow: hidden;
+  }
+  .page .cell { position: absolute; }
+  .page .cell img { display: block; width: 100%; height: 100%; object-fit: contain; filter: var(--fx, none); }
+  .page .cell img:not([src]) { background: #e4e4e0; }
+  #sources { list-style: none; margin: 10px 0 0; padding: 0; }
+  #sources li {
+    display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 4px;
+    border: 1px solid transparent; cursor: pointer;
+  }
+  #sources li:hover { background: #f0f0ed; }
+  #sources li.active { border-color: var(--accent); background: #eef2fc; }
+  #sources .tag { font-weight: 700; color: var(--accent); flex: none; width: 22px; }
+  #sources .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #sources .n { color: var(--muted); flex: none; font-variant-numeric: tabular-nums; }
+  #sources .rm { border: 0; background: none; padding: 0 4px; color: var(--muted); font-size: 15px; line-height: 1; }
+  #sources .rm:hover { color: #b3261e; }
+  .page .cap {
+    position: absolute; display: flex; justify-content: space-between; color: #505050;
+    white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  .page .h1 { position: absolute; font-weight: 700; white-space: nowrap; }
+  .page .h2 { position: absolute; color: #505050; white-space: nowrap; }
+  .page-num { text-align: center; color: var(--muted); font-size: 11px; margin-top: -20px; }
+  @media (max-width: 820px) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; overflow: auto; height: auto; }
+    aside { border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
+    main { overflow: visible; min-height: 70vh; padding: 16px; }
+    #drop { inset: 16px; }
+  }
+  video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Planche contact vidéo</h1>
+
+  <section>
+    <h2>Vidéos</h2>
+    <input id="file" type="file" accept="video/*" class="hidden">
+    <button id="file-btn">Ajouter une vidéo…</button>
+    <ul id="sources"></ul>
+    <div id="video-info" class="info"></div>
+    <div class="btns hidden" id="clear-row"><button id="clear-all">Tout effacer</button></div>
+  </section>
+
+  <section>
+    <h2>Extraction</h2>
+    <div class="row">
+      <label for="mode">Mode</label>
+      <select id="mode">
+        <option value="count">Nombre d'images</option>
+        <option value="interval">Intervalle (s)</option>
+      </select>
+    </div>
+    <div class="row" id="row-count"><label for="count">Nombre</label><input id="count" type="number" min="1" max="500" value="24"></div>
+    <div class="row hidden" id="row-interval"><label for="interval">Intervalle (s)</label><input id="interval" type="number" min="0.1" step="0.5" value="10"></div>
+    <div class="row"><label for="skip-start">Ignorer début (s)</label><input id="skip-start" type="number" min="0" step="0.5" value="0"></div>
+    <div class="row"><label for="skip-end">Ignorer fin (s)</label><input id="skip-end" type="number" min="0" step="0.5" value="0"></div>
+    <div class="btns">
+      <button id="extract" class="primary" disabled>Extraire</button>
+      <button id="cancel" class="hidden">Annuler</button>
+    </div>
+    <div class="info">Remplace uniquement les images de la vidéo active. Les autres vidéos sont conservées.</div>
+    <progress id="extract-progress" class="hidden" value="0" max="1"></progress>
+    <div id="extract-info" class="info"></div>
+  </section>
+
+  <section>
+    <h2>Image</h2>
+    <div class="row"><label for="gamma">Gamma</label><input id="gamma" type="range" min="40" max="300" step="5" value="100"><span class="val" id="gamma-val">1.00</span></div>
+    <div class="info" style="margin:-4px 0 8px">Gamma &gt; 1 éclaircit les ombres sans griller les zones claires.</div>
+    <div class="row"><label for="brightness">Luminosité</label><input id="brightness" type="range" min="50" max="250" value="100"><span class="val" id="brightness-val">100%</span></div>
+    <div class="row"><label for="contrast">Contraste</label><input id="contrast" type="range" min="50" max="200" value="100"><span class="val" id="contrast-val">100%</span></div>
+    <div class="btns"><button id="reset-fx">Réinitialiser</button></div>
+  </section>
+
+  <section>
+    <h2>Mise en page</h2>
+    <div class="row">
+      <label for="format">Format</label>
+      <select id="format">
+        <option value="a0">A0 (841 × 1189)</option>
+        <option value="a1">A1 (594 × 841)</option>
+        <option value="a2">A2 (420 × 594)</option>
+        <option value="a3">A3 (297 × 420)</option>
+        <option value="a4" selected>A4 (210 × 297)</option>
+        <option value="a5">A5 (148 × 210)</option>
+        <option value="letter">Letter (8.5 × 11 in)</option>
+        <option value="legal">Legal (8.5 × 14 in)</option>
+        <option value="tabloid">Tabloid (11 × 17 in)</option>
+        <option value="custom">Personnalisé…</option>
+      </select>
+    </div>
+    <div class="row hidden" id="row-custom">
+      <label>Taille (mm)</label>
+      <input id="custom-w" type="number" min="50" value="200"> ×
+      <input id="custom-h" type="number" min="50" value="200">
+    </div>
+    <div class="row">
+      <label for="orientation">Orientation</label>
+      <select id="orientation">
+        <option value="portrait">Portrait</option>
+        <option value="landscape">Paysage</option>
+      </select>
+    </div>
+    <div class="row"><label for="cols">Colonnes</label><input id="cols" type="number" min="0" max="20" value="0" title="0 = automatique (tout sur une page)"></div>
+    <div class="info" style="margin:-4px 0 8px">0 = auto, tout tient sur une page. Sinon, autant de pages que nécessaire.</div>
+    <div class="row"><label for="margin">Marges (mm)</label><input id="margin" type="number" min="0" step="1" value="10"></div>
+    <div class="row"><label for="gap">Espacement (mm)</label><input id="gap" type="number" min="0" step="0.5" value="3"></div>
+    <label class="check"><input id="timecode" type="checkbox" checked> Timecode sous chaque image</label>
+    <label class="check"><input id="header" type="checkbox" checked> En-tête (nom du fichier, infos)</label>
+  </section>
+
+  <section>
+    <h2>Export PDF</h2>
+    <div class="row">
+      <label for="dpi">DPI</label>
+      <select id="dpi">
+        <option value="72">72 (écran)</option>
+        <option value="150">150</option>
+        <option value="200">200</option>
+        <option value="300" selected>300 (impression)</option>
+        <option value="600">600</option>
+      </select>
+    </div>
+    <div class="row"><label for="quality">Qualité JPEG</label><input id="quality" type="range" min="50" max="100" value="90"><span class="val" id="quality-val">90</span></div>
+    <div id="dpi-info" class="info"></div>
+    <div class="btns" style="margin-top:10px"><button id="export" class="primary" disabled>Exporter le PDF</button></div>
+    <progress id="export-progress" class="hidden" value="0" max="1"></progress>
+  </section>
+</aside>
+
+<main id="main">
+  <div id="drop">
+    <strong>Déposez une vidéo ici</strong>
+    <span>ou cliquez pour choisir un fichier (MP4, WebM, MOV…)</span>
+    <span style="font-size:12px">Tout est traité localement : la vidéo ne quitte pas votre ordinateur.</span>
+  </div>
+  <div id="pages"></div>
+</main>
+
+<video id="video" muted playsinline preload="auto"></video>
+
+<!-- Filtre gamma pour l'aperçu (les filtres CSS n'ont pas de gamma) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="gamma-filter" color-interpolation-filters="sRGB">
+    <feComponentTransfer>
+      <feFuncR type="gamma" amplitude="1" exponent="1" offset="0"/>
+      <feFuncG type="gamma" amplitude="1" exponent="1" offset="0"/>
+      <feFuncB type="gamma" amplitude="1" exponent="1" offset="0"/>
+    </feComponentTransfer>
+  </filter>
+</svg>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const video = $("#video");
+
+const PAGE_SIZES = {
+  a0: [841, 1189], a1: [594, 841], a2: [420, 594],
+  a3: [297, 420], a4: [210, 297], a5: [148, 210],
+  letter: [215.9, 279.4], legal: [215.9, 355.6], tabloid: [279.4, 431.8],
+};
+const HEADER_H = 12;   // mm réservés à l'en-tête
+const CAPTION_H = 4;   // mm réservés au timecode
+const CAPTION_PT = 7;  // taille du texte des légendes
+const MAX_FRAMES = 500;
+const PT = 25.4 / 72;  // 1 point en mm
+
+/*
+  Chaque vidéo ajoutée est une « source » qui garde ses propres images :
+  { id, file, name, vw, vh, dur, frames: [{ t, blob, thumbUrl }] }
+  La source « active » est celle chargée dans l'élément <video> ; « Extraire » ne remplace que ses images.
+*/
+const state = {
+  sources: [],
+  active: null,      // source active
+  url: null,         // objectURL de la vidéo active
+  nextId: 1,
+  token: 0,          // invalide une extraction en cours
+  busy: false,
+};
+
+/* ---------- Utilitaires ---------- */
+const num = (id) => parseFloat($(id).value) || 0;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+function fmtTime(t, dur, withMs = false) {
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = Math.floor(t % 60);
+  const pad = (n) => String(n).padStart(2, "0");
+  let out = (dur >= 3600 ? h + ":" : "") + pad(m) + ":" + pad(s);
+  if (withMs) out += "." + String(Math.floor((t % 1) * 10));
+  return out;
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+/** Toutes les images, dans l'ordre d'ajout des vidéos. */
+function allFrames() {
+  const out = [];
+  state.sources.forEach((src, si) => src.frames.forEach((f, k) => out.push({ f, src, si, key: `${src.id}-${k}` })));
+  return out;
+}
+
+/** Ratio des cellules de la grille : celui de la première vidéo. Les autres sont ajustées dedans. */
+const gridAspect = () => (state.sources.length ? state.sources[0].vw / state.sources[0].vh : 16 / 9);
+
+/** Rectangle de l'image ajustée (sans recadrage) dans sa cellule. */
+function fitInCell(cell, L, src) {
+  const fa = src.vw / src.vh, ca = L.cw / L.ch;
+  if (Math.abs(fa - ca) < 1e-3) return { x: cell.x, y: cell.y, w: L.cw, h: L.ch };
+  if (fa > ca) { const h = L.cw / fa; return { x: cell.x, y: cell.y + (L.ch - h) / 2, w: L.cw, h }; }
+  const w = L.ch * fa; return { x: cell.x + (L.cw - w) / 2, y: cell.y, w, h: L.ch };
+}
+
+function settings() {
+  return {
+    mode: $("#mode").value,
+    count: Math.round(num("#count")),
+    interval: num("#interval"),
+    skipStart: num("#skip-start"),
+    skipEnd: num("#skip-end"),
+    gamma: num("#gamma") / 100,
+    brightness: num("#brightness") / 100,
+    contrast: num("#contrast") / 100,
+    format: $("#format").value,
+    orientation: $("#orientation").value,
+    customW: num("#custom-w"), customH: num("#custom-h"),
+    cols: Math.round(num("#cols")),
+    margin: num("#margin"),
+    gap: num("#gap"),
+    timecode: $("#timecode").checked,
+    header: $("#header").checked,
+    dpi: num("#dpi"),
+    quality: num("#quality") / 100,
+  };
+}
+
+function pageSize(s) {
+  let [w, h] = s.format === "custom" ? [Math.max(50, s.customW), Math.max(50, s.customH)] : PAGE_SIZES[s.format];
+  if ((s.orientation === "landscape") !== (w > h)) [w, h] = [h, w];
+  return [w, h];
+}
+
+/* ---------- Choix des instants ---------- */
+function computeTimes(s, dur) {
+  const end = Math.max(0, dur - 0.05);
+  const s0 = clamp(s.skipStart, 0, end);
+  const s1 = clamp(dur - s.skipEnd, s0, end);
+  const span = s1 - s0;
+  const times = [];
+  if (span <= 0) return [s0];
+  if (s.mode === "count") {
+    const n = clamp(s.count, 1, MAX_FRAMES);
+    for (let i = 0; i < n; i++) times.push(s0 + span * (i + 0.5) / n);
+  } else {
+    const step = Math.max(0.1, s.interval);
+    for (let t = s0; t <= s1 + 1e-6 && times.length < MAX_FRAMES; t += step) times.push(t);
+  }
+  return times;
+}
+
+/* ---------- Mise en page (tout en mm) ---------- */
+function computeLayout(n, aspect, s) {
+  const [pw, ph] = pageSize(s);
+  const headerH = s.header ? HEADER_H : 0;
+  const capH = s.timecode ? CAPTION_H : 0;
+  const gap = Math.max(0, s.gap);
+  const margin = clamp(s.margin, 0, Math.min(pw, ph) / 2 - 10);
+  const aw = pw - 2 * margin;
+  const ah = ph - 2 * margin - headerH;
+
+  let cols, rowsPerPage, cw;
+  if (s.cols > 0) {
+    cols = s.cols;
+    cw = (aw - (cols - 1) * gap) / cols;
+    if (cw / aspect + capH > ah) cw = (ah - capH) * aspect;   // une ligne doit tenir en hauteur
+    const ch = cw / aspect;
+    rowsPerPage = Math.max(1, Math.floor((ah + gap) / (ch + capH + gap)));
+  } else {
+    // Auto : on cherche le nombre de colonnes qui donne les plus grandes images, tout sur une page.
+    let best = null;
+    for (let c = 1; c <= n; c++) {
+      const r = Math.ceil(n / c);
+      const wMax = (aw - (c - 1) * gap) / c;
+      const hMax = (ah - (r - 1) * gap) / r - capH;
+      const w = Math.min(wMax, hMax * aspect);
+      if (!best || w > best.w) best = { c, r, w };
+    }
+    cols = best.c; rowsPerPage = best.r; cw = best.w;
+  }
+  cw = Math.max(1, cw);
+  const ch = cw / aspect;
+  const perPage = cols * rowsPerPage;
+  const pages = Math.ceil(n / perPage);
+  const gridW = cols * cw + (cols - 1) * gap;
+  const ox = margin + (aw - gridW) / 2;
+  const oy = margin + headerH;
+
+  const cells = [];
+  for (let i = 0; i < n; i++) {
+    const page = Math.floor(i / perPage), k = i % perPage;
+    const r = Math.floor(k / cols), c = k % cols;
+    cells.push({ page, x: ox + c * (cw + gap), y: oy + r * (ch + capH + gap) });
+  }
+  return { pw, ph, cw, ch, capH, margin, headerH, cols, rowsPerPage, pages, cells };
+}
+
+/* ---------- Gamma / luminosité / contraste (identique aux filtres de l'aperçu) ---------- */
+function buildLut(g, b, c) {
+  const lut = new Uint8ClampedArray(256);
+  for (let i = 0; i < 256; i++) {
+    let v = Math.pow(i / 255, 1 / g);         // gamma
+    v = clamp(v * b, 0, 1);                   // brightness()
+    v = clamp((v - 0.5) * c + 0.5, 0, 1);     // contrast()
+    lut[i] = Math.round(v * 255);
+  }
+  return lut;
+}
+
+/* ---------- Sources ---------- */
+function addFile(file) {
+  if (!file) return;
+  const src = { id: state.nextId++, file, name: file.name, vw: 0, vh: 0, dur: 0, frames: [], ready: false, autoExtract: true };
+  state.sources.push(src);
+  activate(src);
+}
+
+/** Charge la vidéo d'une source dans l'élément <video> et en fait la source active. */
+function activate(src) {
+  if (state.active === src) return;
+  cancelExtraction();
+  if (state.url) URL.revokeObjectURL(state.url);
+  state.active = src;
+  state.url = URL.createObjectURL(src.file);
+  $("#extract").disabled = true;
+  renderSources();
+  $("#video-info").textContent = "Chargement…";
+  video.src = state.url;
+}
+
+function removeSource(src) {
+  if (state.active === src) {
+    cancelExtraction();
+    state.active = null;
+    video.removeAttribute("src"); video.load();
+    if (state.url) { URL.revokeObjectURL(state.url); state.url = null; }
+    $("#extract-info").textContent = "";
+  }
+  for (const f of src.frames) if (f.thumbUrl) URL.revokeObjectURL(f.thumbUrl);
+  state.sources = state.sources.filter((s) => s !== src);
+  afterSourcesChanged();
+}
+
+function clearAll() {
+  for (const src of [...state.sources]) removeSource(src);
+}
+
+function afterSourcesChanged() {
+  renderSources();
+  renderPreview();
+  setBusy(state.busy, state.busy ? "extract" : undefined);
+  $("#drop").classList.toggle("hidden", state.sources.length > 0);
+}
+
+function renderSources() {
+  const ul = $("#sources");
+  ul.innerHTML = "";
+  state.sources.forEach((src, si) => {
+    const li = document.createElement("li");
+    if (src === state.active) li.classList.add("active");
+    li.title = "Rendre cette vidéo active (pour ré-extraire ses images)";
+    li.innerHTML = `<span class="tag">V${si + 1}</span><span class="name">${escapeHtml(src.name)}</span>` +
+                   `<span class="n">${src.frames.filter((f) => f.blob).length} img</span>` +
+                   `<button class="rm" title="Retirer cette vidéo et ses images">×</button>`;
+    li.onclick = () => { if (!state.busy) activate(src); };
+    li.querySelector(".rm").onclick = (e) => { e.stopPropagation(); removeSource(src); };
+    ul.appendChild(li);
+  });
+  $("#clear-row").classList.toggle("hidden", state.sources.length === 0);
+  const a = state.active;
+  $("#video-info").innerHTML = a && a.ready
+    ? `Active : <b>V${state.sources.indexOf(a) + 1}</b> · ${a.vw} × ${a.vh} px · ${fmtTime(a.dur, a.dur)} · ${(a.file.size / 1048576).toFixed(1)} Mo`
+    : "";
+}
+
+video.addEventListener("loadedmetadata", () => {
+  const src = state.active;
+  if (!src) return;
+  src.vw = video.videoWidth; src.vh = video.videoHeight; src.dur = video.duration;
+  if (!src.vw || !isFinite(src.dur)) {
+    $("#video-info").innerHTML = '<span class="warn">Impossible de lire les dimensions ou la durée de cette vidéo.</span>';
+    return;
+  }
+  src.ready = true;
+  $("#drop").classList.add("hidden");
+  $("#extract").disabled = false;
+  renderSources();
+  if (src.autoExtract) { src.autoExtract = false; extract(); }
+});
+
+video.addEventListener("error", () => {
+  const src = state.active;
+  if (!src || !video.getAttribute("src")) return;
+  const name = src.name;
+  removeSource(src);
+  $("#video-info").innerHTML =
+    `<span class="warn">« ${escapeHtml(name)} » : format ou codec non lisible par ce navigateur. Essayez un MP4 (H.264) ou un autre navigateur.</span>`;
+});
+
+/* ---------- Extraction des images ---------- */
+function seekTo(t) {
+  return new Promise((resolve) => {
+    const done = () => { clearTimeout(timer); video.removeEventListener("seeked", done); resolve(); };
+    const timer = setTimeout(done, 8000);
+    video.addEventListener("seeked", done);
+    video.currentTime = t;
+  });
+}
+
+const toBlob = (canvas, q) => new Promise((res) => canvas.toBlob(res, "image/jpeg", q));
+
+/** Annule l'extraction en cours en ne gardant que les images déjà capturées. */
+function cancelExtraction() {
+  state.token++;
+  if (state.busy && state.active) {
+    state.active.frames = state.active.frames.filter((f) => f.blob);
+    setBusy(false);
+    afterSourcesChanged();
+  }
+}
+
+async function extract() {
+  const src = state.active;
+  if (!src || !src.ready) return;
+  const my = ++state.token;
+  const s = settings();
+  const times = computeTimes(s, src.dur);
+  for (const f of src.frames) if (f.thumbUrl) URL.revokeObjectURL(f.thumbUrl);
+  src.frames = times.map((t) => ({ t, blob: null, thumbUrl: null }));
+  setBusy(true, "extract");
+  afterSourcesChanged();
+
+  const full = document.createElement("canvas");
+  full.width = src.vw; full.height = src.vh;
+  const fctx = full.getContext("2d");
+  const thumb = document.createElement("canvas");
+  const tw = Math.min(640, src.vw);
+  thumb.width = tw; thumb.height = Math.round(tw * src.vh / src.vw);
+  const tctx = thumb.getContext("2d");
+  tctx.imageSmoothingQuality = "high";
+
+  const prog = $("#extract-progress");
+  prog.max = times.length; prog.value = 0;
+  for (let i = 0; i < times.length; i++) {
+    await seekTo(times[i]);
+    if (my !== state.token) return;
+    fctx.drawImage(video, 0, 0, src.vw, src.vh);
+    const blob = await toBlob(full, 0.95);   // image pleine résolution conservée pour l'export
+    tctx.drawImage(full, 0, 0, thumb.width, thumb.height);
+    const tblob = await toBlob(thumb, 0.85);
+    if (my !== state.token) return;
+    const f = src.frames[i];
+    f.blob = blob; f.thumbUrl = URL.createObjectURL(tblob);
+    const img = document.querySelector(`img[data-key="${src.id}-${i}"]`);
+    if (img) img.src = f.thumbUrl;
+    prog.value = i + 1;
+    $("#extract-info").textContent = `Extraction V${state.sources.indexOf(src) + 1}… ${i + 1} / ${times.length}`;
+  }
+  setBusy(false);
+  renderSources();
+  const total = allFrames().length;
+  $("#extract-info").innerHTML = `<b>${times.length}</b> images extraites de V${state.sources.indexOf(src) + 1}` +
+    (state.sources.length > 1 ? ` · <b>${total}</b> au total` : "") +
+    (times.length >= MAX_FRAMES ? ` <span class="warn">(limite de ${MAX_FRAMES})</span>` : "");
+}
+
+function setBusy(busy, what) {
+  state.busy = busy;
+  const frames = allFrames();
+  $("#extract").disabled = busy || !(state.active && state.active.ready);
+  $("#export").disabled = busy || !frames.length || frames.some(({ f }) => !f.blob);
+  $("#file-btn").disabled = busy && what === "export";
+  $("#cancel").classList.toggle("hidden", !(busy && what === "extract"));
+  $("#extract-progress").classList.toggle("hidden", !(busy && what === "extract"));
+  $("#export-progress").classList.toggle("hidden", !(busy && what === "export"));
+}
+
+/* ---------- Aperçu ---------- */
+function applyFx() {
+  const s = settings();
+  $("#brightness-val").textContent = Math.round(s.brightness * 100) + "%";
+  $("#contrast-val").textContent = Math.round(s.contrast * 100) + "%";
+  $("#gamma-val").textContent = s.gamma.toFixed(2);
+  for (const fn of document.querySelectorAll("#gamma-filter feComponentTransfer > *"))
+    fn.setAttribute("exponent", String(1 / s.gamma));
+  const g = s.gamma === 1 ? "" : "url(#gamma-filter) ";
+  $("#pages").style.setProperty("--fx", `${g}brightness(${s.brightness}) contrast(${s.contrast})`);
+}
+
+function captionLabel(f, src, si) {
+  const tc = fmtTime(f.t, src.dur, true);
+  return state.sources.length > 1 ? `V${si + 1} · ${tc}` : tc;
+}
+
+function renderPreview() {
+  const wrap = $("#pages");
+  wrap.innerHTML = "";
+  updateDpiInfo();
+  const frames = allFrames();
+  const n = frames.length;
+  if (!n) return;
+  const s = settings();
+  const L = computeLayout(n, gridAspect(), s);
+  const avail = $("#main").clientWidth - 64;
+  const k = Math.min(avail / L.pw, 3.4);   // px par mm
+  const px = (mm) => (mm * k).toFixed(2) + "px";
+  applyFx();
+
+  const pages = [];
+  for (let p = 0; p < L.pages; p++) {
+    const page = document.createElement("div");
+    page.className = "page";
+    page.style.width = px(L.pw); page.style.height = px(L.ph);
+    if (s.header) {
+      const [t1, t2] = headerLines(p, L, n);
+      const h1 = document.createElement("div");
+      h1.className = "h1"; h1.textContent = t1;
+      h1.style.cssText = `left:${px(L.margin)};top:${px(L.margin + 4.5 - 11 * PT)};font-size:${px(11 * PT)};line-height:1`;
+      const h2 = document.createElement("div");
+      h2.className = "h2"; h2.textContent = t2;
+      h2.style.cssText = `left:${px(L.margin)};top:${px(L.margin + 8.8 - 8 * PT)};font-size:${px(8 * PT)};line-height:1`;
+      page.append(h1, h2);
+    }
+    wrap.appendChild(page);
+    if (L.pages > 1) {
+      const lbl = document.createElement("div");
+      lbl.className = "page-num"; lbl.textContent = `Page ${p + 1} / ${L.pages}`;
+      wrap.appendChild(lbl);
+    }
+    pages.push(page);
+  }
+
+  frames.forEach(({ f, src, si, key }, i) => {
+    const c = L.cells[i];
+    const cell = document.createElement("div");
+    cell.className = "cell";
+    cell.style.cssText = `left:${px(c.x)};top:${px(c.y)};width:${px(L.cw)};height:${px(L.ch)}`;
+    const img = document.createElement("img");
+    img.dataset.key = key; img.alt = "";
+    if (f.thumbUrl) img.src = f.thumbUrl;
+    cell.appendChild(img);
+    pages[c.page].appendChild(cell);
+    if (s.timecode) {
+      const cap = document.createElement("div");
+      cap.className = "cap";
+      const fs = CAPTION_PT * PT;
+      cap.style.cssText = `left:${px(c.x)};top:${px(c.y + L.ch + 2.9 - fs * 0.8)};width:${px(L.cw)};font-size:${px(fs)};line-height:1`;
+      cap.innerHTML = `<span>${captionLabel(f, src, si)}</span><span>${i + 1}</span>`;
+      pages[c.page].appendChild(cap);
+    }
+  });
+}
+
+function headerLines(p, L, n) {
+  const srcs = state.sources;
+  let t1, t2;
+  if (srcs.length === 1) {
+    const a = srcs[0];
+    t1 = a.name;
+    t2 = `${a.vw} × ${a.vh} px · durée ${fmtTime(a.dur, a.dur)} · ${n} images`;
+  } else {
+    t1 = srcs.map((s, i) => `V${i + 1} ${s.name}`).join("  ·  ");
+    if (t1.length > 110) t1 = t1.slice(0, 109) + "…";
+    t2 = `${srcs.length} vidéos · ${n} images`;
+  }
+  if (L.pages > 1) t2 += ` · page ${p + 1}/${L.pages}`;
+  return [t1, t2];
+}
+
+/** Taille de rendu (px) d'une image dessinée sur `drawW` mm. Inutile de dépasser la résolution source. */
+function exportSize(drawW, src, dpi) {
+  const target = Math.round(drawW / 25.4 * dpi);
+  const w = Math.max(16, Math.min(target, src.vw));
+  return { w, h: Math.round(w * src.vh / src.vw), target, effDpi: w / (drawW / 25.4) };
+}
+
+function updateDpiInfo() {
+  const el = $("#dpi-info");
+  $("#quality-val").textContent = $("#quality").value;
+  const frames = allFrames();
+  if (!frames.length) { el.textContent = ""; return; }
+  const s = settings();
+  const L = computeLayout(frames.length, gridAspect(), s);
+  const used = state.sources.filter((src) => src.frames.length);
+  let minDpi = Infinity, small = [];
+  for (const src of used) {
+    const r = fitInCell({ x: 0, y: 0 }, L, src);
+    const e = exportSize(r.w, src, s.dpi);
+    minDpi = Math.min(minDpi, e.effDpi);
+    if (e.target > src.vw) small.push(`V${state.sources.indexOf(src) + 1} (${src.vw} px)`);
+  }
+  let html = `Cellule : <b>${L.cw.toFixed(1)} × ${L.ch.toFixed(1)} mm</b> · ${L.cols} col. · ${L.pages} page${L.pages > 1 ? "s" : ""}<br>` +
+             `<b>${Math.round(minDpi)} DPI</b> effectifs` + (used.length > 1 ? " (minimum)" : "");
+  if (small.length) html += `<br><span class="warn">Trop petite pour ${s.dpi} DPI à cette taille : ${small.join(", ")}. Exportée à sa résolution native.</span>`;
+  el.innerHTML = html;
+}
+
+/* ---------- Export PDF ---------- */
+async function exportPdf() {
+  if (!window.jspdf) { alert("La bibliothèque jsPDF n'a pas pu être chargée (connexion internet requise)."); return; }
+  const frames = allFrames();
+  const n = frames.length;
+  if (!n || frames.some(({ f }) => !f.blob)) return;
+  const s = settings();
+  const L = computeLayout(n, gridAspect(), s);
+  const lut = buildLut(s.gamma, s.brightness, s.contrast);
+  const identity = s.gamma === 1 && s.brightness === 1 && s.contrast === 1;
+
+  setBusy(true, "export");
+  const prog = $("#export-progress");
+  prog.max = n; prog.value = 0;
+  try {
+    const { jsPDF } = window.jspdf;
+    const orient = L.pw > L.ph ? "l" : "p";
+    const doc = new jsPDF({ unit: "mm", format: [L.pw, L.ph], orientation: orient, compress: true });
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: !identity });
+
+    let curPage = 0;
+    const drawHeader = (p) => {
+      if (!s.header) return;
+      const [t1, t2] = headerLines(p, L, n);
+      doc.setTextColor(28, 28, 26);
+      doc.setFont("helvetica", "bold"); doc.setFontSize(11);
+      doc.text(t1, L.margin, L.margin + 4.5);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(80, 80, 80);
+      doc.text(t2, L.margin, L.margin + 8.8);
+    };
+    drawHeader(0);
+
+    for (let i = 0; i < n; i++) {
+      const { f, src, si } = frames[i];
+      const c = L.cells[i];
+      if (c.page !== curPage) { doc.addPage([L.pw, L.ph], orient); curPage = c.page; drawHeader(curPage); }
+      const r = fitInCell(c, L, src);
+      const { w, h } = exportSize(r.w, src, s.dpi);
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      ctx.imageSmoothingQuality = "high";
+      const bmp = await createImageBitmap(f.blob);
+      ctx.drawImage(bmp, 0, 0, w, h);
+      bmp.close && bmp.close();
+      if (!identity) {
+        const data = ctx.getImageData(0, 0, w, h);
+        const d = data.data;
+        for (let j = 0; j < d.length; j += 4) { d[j] = lut[d[j]]; d[j + 1] = lut[d[j + 1]]; d[j + 2] = lut[d[j + 2]]; }
+        ctx.putImageData(data, 0, 0);
+      }
+      const url = canvas.toDataURL("image/jpeg", s.quality);
+      doc.addImage(url, "JPEG", r.x, r.y, r.w, r.h, "f" + i);
+      if (s.timecode) {
+        doc.setFont("helvetica", "normal"); doc.setFontSize(CAPTION_PT); doc.setTextColor(80, 80, 80);
+        const y = c.y + L.ch + 2.9;
+        doc.text(captionLabel(f, src, si), c.x, y);
+        doc.text(String(i + 1), c.x + L.cw, y, { align: "right" });
+      }
+      prog.value = i + 1;
+      if (i % 4 === 3) await new Promise((res) => setTimeout(res));   // laisse respirer l'interface
+    }
+    const base = state.sources.length === 1 ? state.sources[0].name.replace(/\.[^.]+$/, "") + "-" : "";
+    doc.save(`${base}planche-contact.pdf`);
+  } catch (err) {
+    console.error(err);
+    alert("Erreur pendant l'export : " + err.message);
+  } finally {
+    setBusy(false);
+  }
+}
+
+/* ---------- Événements ---------- */
+$("#file-btn").onclick = () => $("#file").click();
+$("#drop").onclick = () => $("#file").click();
+$("#file").onchange = (e) => { addFile(e.target.files[0]); e.target.value = ""; };
+$("#clear-all").onclick = () => { if (confirm("Retirer toutes les vidéos et leurs images ?")) clearAll(); };
+
+const main = $("#main");
+main.addEventListener("dragover", (e) => { e.preventDefault(); main.classList.add("dragover"); });
+main.addEventListener("dragleave", (e) => { if (e.target === main || e.target.id === "drop") main.classList.remove("dragover"); });
+main.addEventListener("drop", (e) => {
+  e.preventDefault(); main.classList.remove("dragover");
+  if (state.busy) return;
+  const f = [...e.dataTransfer.files].find((f) => f.type.startsWith("video/")) || e.dataTransfer.files[0];
+  addFile(f);
+});
+
+$("#extract").onclick = extract;
+$("#cancel").onclick = () => { cancelExtraction(); $("#extract-info").textContent = "Extraction annulée."; };
+$("#export").onclick = exportPdf;
+
+$("#mode").onchange = () => {
+  const count = $("#mode").value === "count";
+  $("#row-count").classList.toggle("hidden", !count);
+  $("#row-interval").classList.toggle("hidden", count);
+};
+$("#format").addEventListener("change", () => $("#row-custom").classList.toggle("hidden", $("#format").value !== "custom"));
+
+for (const id of ["#gamma", "#brightness", "#contrast"]) $(id).addEventListener("input", applyFx);
+$("#reset-fx").onclick = () => { $("#gamma").value = 100; $("#brightness").value = 100; $("#contrast").value = 100; applyFx(); };
+
+for (const id of ["#format", "#orientation", "#custom-w", "#custom-h", "#cols", "#margin", "#gap", "#timecode", "#header"])
+  $(id).addEventListener("input", renderPreview);
+for (const id of ["#dpi", "#quality"]) $(id).addEventListener("input", updateDpiInfo);
+
+let resizeTimer;
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderPreview, 150); });
+applyFx();
+</script>
+</body>
+</html>
