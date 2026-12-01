@@ -8,20 +8,22 @@
 <style>
   :root {
     --bg: #ececea; --panel: #fafaf9; --line: #dcdcd8; --text: #1c1c1a; --muted: #6b6b66;
-    --accent: #2f5bd3; --accent-ink: #fff; --radius: 6px;
+    --accent: #4a7d63; --accent-dark: #285a43; --accent-ink: #fff; --radius: 6px;
+    --green-soft: #8fb3a0; --green-pale: #c5d6cc; --green-tint: #eef4f0;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
   body {
-    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font: 13px/1.4 -apple-system, Helvetica, sans-serif;
     color: var(--text); background: var(--bg);
     display: grid; grid-template-columns: 320px 1fr; overflow: hidden;
   }
   aside {
     background: var(--panel); border-right: 1px solid var(--line);
-    overflow-y: auto; padding: 16px 18px 40px;
+    overflow-y: auto; padding: 18px 18px 0;
+    display: flex; flex-direction: column;
   }
-  h1 { font-size: 15px; margin: 0 0 14px; letter-spacing: -0.01em; }
+  h1 { font-size: 21px; font-weight: 500; margin: 0 0 16px; letter-spacing: -0.01em; line-height: 1.15; }
   section { border-top: 1px solid var(--line); padding: 12px 0 10px; }
   h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
   .row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
@@ -38,6 +40,7 @@
     background: #fff; cursor: pointer;
   }
   button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button.primary:not(:disabled):hover { background: var(--accent-dark); border-color: var(--accent-dark); }
   button:disabled { opacity: .45; cursor: default; }
   .btns { display: flex; gap: 8px; margin-top: 4px; }
   .btns button { flex: 1; }
@@ -46,7 +49,21 @@
   .warn { color: #a5470c; }
   .hidden { display: none !important; }
   #file-btn { width: 100%; }
-  progress { width: 100%; height: 6px; margin-top: 8px; }
+  progress { width: 100%; height: 6px; margin-top: 8px; accent-color: var(--accent); }
+  input[type=range], input[type=checkbox] { accent-color: var(--accent); }
+
+  /* Signature */
+  .credit-footer {
+    margin-top: auto; padding: 14px 0 12px; text-align: center;
+    font-size: 11px; color: #999; letter-spacing: .03em; white-space: nowrap;
+  }
+  .credit-footer::before {
+    content: ""; display: block; width: 72px; height: 6px; margin: 0 auto 8px;
+    background: radial-gradient(circle, var(--green-soft) 1.5px, transparent 2px) 0 50% / 12px 6px repeat-x;
+  }
+  .credit-footer .sep { margin: 0 .5em; color: var(--green-pale); }
+  .credit-footer a { color: #5e8a73; text-decoration: none; border-bottom: 1px dotted var(--green-soft); }
+  .credit-footer a:hover { color: var(--accent-dark); border-bottom-style: solid; }
 
   main { overflow: auto; position: relative; padding: 32px; }
   #drop {
@@ -80,7 +97,7 @@
     border: 1px solid transparent; cursor: pointer;
   }
   #sources li:hover { background: #f0f0ed; }
-  #sources li.active { border-color: var(--accent); background: #eef2fc; }
+  #sources li.active { border-color: var(--accent); background: var(--green-tint); }
   #sources .tag { font-weight: 700; color: var(--accent); flex: none; width: 22px; }
   #sources .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #sources .n { color: var(--muted); flex: none; font-variant-numeric: tabular-nums; }
@@ -200,6 +217,9 @@
     <div class="btns" style="margin-top:10px"><button id="export" class="primary" disabled>Exporter le PDF</button></div>
     <progress id="export-progress" class="hidden" value="0" max="1"></progress>
   </section>
+  <footer class="credit-footer">
+    c+p Eracom 2026<span class="sep">·</span><a href="https://github.com/coursweb/planche-contact-video" target="_blank" rel="noopener">Voir le code</a>
+  </footer>
 </aside>
 
 <main id="main">
