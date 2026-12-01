@@ -1,12 +1,12 @@
 # Planche-contact vidéo
 
-`tools/planche-contact-video.html` est un outil autonome qui tient en un seul fichier HTML. Il crée une planche contact imprimable (PDF) à partir d'une ou plusieurs vidéos.
+`planche-contact-video.html` est un outil autonome qui tient en un seul fichier HTML. Il crée une planche contact imprimable (PDF) à partir d'une ou plusieurs vidéos.
 
 Tout se passe dans le navigateur : les vidéos ne sont envoyées à aucun serveur. Une connexion internet est nécessaire au premier chargement de la page, pour la bibliothèque [jsPDF](https://github.com/parallax/jsPDF).
 
 ### Utilisation
 
-1. Ouvrir `tools/planche-contact-video.html` dans un navigateur récent (double-clic sur le fichier).
+1. Ouvrir `planche-contact-video.html` dans un navigateur récent (double-clic sur le fichier).
 2. Ajouter une vidéo avec le bouton « Ajouter une vidéo… » ou par glisser-déposer. Les images sont extraites automatiquement.
 3. Ajouter d'autres vidéos si besoin : leurs images viennent s'ajouter à la suite des précédentes.
 4. Ajuster les réglages ; l'aperçu se met à jour en direct.
@@ -17,7 +17,7 @@ Tout se passe dans le navigateur : les vidéos ne sont envoyées à aucun serveu
 - **Extraction** : nombre d'images réparties régulièrement, ou une image toutes les N secondes. On peut ignorer le début et la fin de la vidéo (générique, écran noir).
 - **Image** : gamma, luminosité et contraste, appliqués à toutes les images. Pour une vidéo sombre, commencer avec un gamma entre 1,6 et 2,2.
 - **Mise en page** :
-  - formats A0 à A5, Letter, Legal, Tabloid ou taille personnalisée, en portrait ou paysage ;
+  - formats A0 à A5, ou taille personnalisée, en portrait ou paysage ;
   - marges et espacement en mm ;
   - nombre de colonnes : 0 = automatique, tout tient sur une page ; sinon, autant de pages que nécessaire ;
   - timecode sous chaque image et en-tête, en option.
