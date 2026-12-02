@@ -93,6 +93,17 @@
     border: 0; border-radius: 50%; background: rgba(20, 20, 20, .72); color: #fff;
     opacity: 0; transition: opacity .12s, background .12s; cursor: pointer;
   }
+  .page .cell .nav {
+    position: absolute; top: 50%; width: 28px; height: 28px; margin-top: -14px; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    border: 0; border-radius: 50%; background: rgba(20, 20, 20, .72); color: #fff;
+    opacity: 0; transition: opacity .12s, background .12s; cursor: pointer;
+  }
+  .page .cell .nav.prev { left: 4px; }
+  .page .cell .nav.next { right: 4px; }
+  .page .cell .nav:hover { background: var(--accent); }
+  .page .cell:hover .nav, .page .cell .nav:focus-visible { opacity: 1; }
+  .page .cell.loading img { opacity: .45; }
   .page .cell:hover .del, .page .cell .del:focus-visible { opacity: 1; }
   .page .cell .del:hover { background: #c62828; }
   .page .cell:hover { outline: 2px solid rgba(198, 40, 40, .55); outline-offset: 1px; }
@@ -151,6 +162,8 @@
     <div class="row hidden" id="row-interval"><label for="interval">Intervalle (s)</label><input id="interval" type="number" min="0.1" step="0.5" value="10"></div>
     <div class="row"><label for="skip-start">Ignorer début (s)</label><input id="skip-start" type="number" min="0" step="0.5" value="0"></div>
     <div class="row"><label for="skip-end">Ignorer fin (s)</label><input id="skip-end" type="number" min="0" step="0.5" value="0"></div>
+    <div class="row"><label for="step">Pas des flèches (s)</label><input id="step" type="number" min="0.04" step="0.5" value="5"></div>
+    <div class="info" style="margin:-4px 0 8px">Au survol d'une image, ← et → la remplacent par celle située quelques secondes avant ou après.</div>
     <div class="btns">
       <button id="extract" class="primary" disabled>Extraire</button>
       <button id="cancel" class="hidden">Annuler</button>
@@ -446,6 +459,10 @@ function removeSource(src) {
     $("#extract-info").textContent = "";
   }
   for (const f of src.frames) if (f.thumbUrl) URL.revokeObjectURL(f.thumbUrl);
+  if (src.stepUrl) {
+    if (stepSource === src) { stepVideo.removeAttribute("src"); stepVideo.load(); stepSource = null; }
+    URL.revokeObjectURL(src.stepUrl);
+  }
   state.sources = state.sources.filter((s) => s !== src);
   afterSourcesChanged();
 }
@@ -507,12 +524,12 @@ video.addEventListener("error", () => {
 });
 
 /* ---------- Extraction des images ---------- */
-function seekTo(t) {
+function seekTo(t, v = video) {
   return new Promise((resolve) => {
-    const done = () => { clearTimeout(timer); video.removeEventListener("seeked", done); resolve(); };
+    const done = () => { clearTimeout(timer); v.removeEventListener("seeked", done); resolve(); };
     const timer = setTimeout(done, 8000);
-    video.addEventListener("seeked", done);
-    video.currentTime = t;
+    v.addEventListener("seeked", done);
+    v.currentTime = t;
   });
 }
 
@@ -654,15 +671,91 @@ function renderPreview() {
     del.className = "del"; del.title = "Supprimer cette image"; del.setAttribute("aria-label", "Supprimer cette image");
     del.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>';
     del.onclick = () => deleteFrame(src, f);
-    cell.append(img, del);
+    const nav = (dir) => {
+      const b = document.createElement("button");
+      b.className = "nav " + (dir < 0 ? "prev" : "next");
+      const label = dir < 0 ? "Reculer dans la vidéo" : "Avancer dans la vidéo";
+      b.title = label; b.setAttribute("aria-label", label);
+      b.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${dir < 0 ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"}"/></svg>`;
+      b.onclick = () => stepFrame(src, f, dir);
+      return b;
+    };
+    cell.dataset.key = key;
+    if (f.loading) cell.classList.add("loading");
+    cell.append(img, nav(-1), nav(1), del);
     pages[c.page].appendChild(cell);
     if (s.timecode) {
       const cap = document.createElement("div");
       cap.className = "cap";
       const fs = CAPTION_PT * PT;
       cap.style.cssText = `left:${px(c.x)};top:${px(c.y + L.ch + 2.9 - fs * 0.8)};width:${px(L.cw)};font-size:${px(fs)};line-height:1`;
+      cap.dataset.key = key;
       cap.innerHTML = `<span>${captionLabel(f, src, si)}</span><span>${i + 1}</span>`;
       pages[c.page].appendChild(cap);
+    }
+  });
+}
+
+/* ---------- Avancer / reculer une image ----------
+   Un second élément <video>, indépendant de celui de l'extraction, sert à aller chercher
+   la nouvelle image ; il peut ainsi lire n'importe quelle source, même pendant une extraction. */
+const stepVideo = document.createElement("video");
+stepVideo.muted = true; stepVideo.playsInline = true; stepVideo.preload = "auto";
+stepVideo.style.cssText = "position:absolute;width:1px;height:1px;opacity:0;pointer-events:none";
+document.body.appendChild(stepVideo);
+let stepSource = null;
+let stepQueue = Promise.resolve();   // les clics sont traités l'un après l'autre
+
+function loadStepSource(src) {
+  if (stepSource === src && stepVideo.readyState >= 2) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const ok = () => { off(); resolve(); };
+    const ko = () => { off(); reject(new Error("vidéo illisible")); };
+    const off = () => { stepVideo.removeEventListener("loadeddata", ok); stepVideo.removeEventListener("error", ko); };
+    stepVideo.addEventListener("loadeddata", ok);
+    stepVideo.addEventListener("error", ko);
+    if (!src.stepUrl) src.stepUrl = URL.createObjectURL(src.file);
+    stepSource = src;
+    stepVideo.src = src.stepUrl;
+  });
+}
+
+function stepFrame(src, f, dir) {
+  if (!f.blob) return;   // pas encore extraite
+  f.loading = true;
+  const cell = document.querySelector(`.cell[data-key="${f.id}"]`);
+  if (cell) cell.classList.add("loading");
+  stepQueue = stepQueue.then(async () => {
+    try {
+      if (!src.frames.includes(f)) return;   // supprimée ou ré-extraite entre-temps
+      const step = Math.max(0.04, num("#step") || 5);
+      const t = clamp(f.t + dir * step, 0, Math.max(0, src.dur - 0.05));
+      if (Math.abs(t - f.t) < 1e-3) return;   // déjà au début ou à la fin
+      await loadStepSource(src);
+      await seekTo(t, stepVideo);
+      const full = document.createElement("canvas");
+      full.width = src.vw; full.height = src.vh;
+      full.getContext("2d").drawImage(stepVideo, 0, 0, src.vw, src.vh);
+      const blob = await toBlob(full, 0.95);
+      const thumb = document.createElement("canvas");
+      thumb.width = Math.min(640, src.vw); thumb.height = Math.round(thumb.width * src.vh / src.vw);
+      const tctx = thumb.getContext("2d");
+      tctx.imageSmoothingQuality = "high";
+      tctx.drawImage(full, 0, 0, thumb.width, thumb.height);
+      const tblob = await toBlob(thumb, 0.85);
+      if (!src.frames.includes(f)) return;
+      if (f.thumbUrl) URL.revokeObjectURL(f.thumbUrl);
+      f.t = t; f.blob = blob; f.thumbUrl = URL.createObjectURL(tblob);
+      const img = document.querySelector(`img[data-key="${f.id}"]`);
+      if (img) img.src = f.thumbUrl;
+      const cap = document.querySelector(`.cap[data-key="${f.id}"] span`);
+      if (cap) cap.textContent = captionLabel(f, src, state.sources.indexOf(src));
+    } catch (err) {
+      console.error(err);
+    } finally {
+      f.loading = false;
+      const c = document.querySelector(`.cell[data-key="${f.id}"]`);
+      if (c) c.classList.remove("loading");
     }
   });
 }
